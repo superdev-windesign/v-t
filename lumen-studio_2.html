@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lumen Studio</title>
+<style>
+:root{
+  --bg-0:#0A0A0B; --bg-1:#111113; --bg-2:#1A1A1E; --bg-3:#232329;
+  --stroke:#2E2E36; --text-1:#F4F4F5; --text-2:#A1A1AA; --text-3:#6B6B74;
+  --accent:#C8FF00; --accent-dim:#9BC400; --danger:#FF4D4D;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg-0); color:var(--text-1);
+  font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-size:13px; overflow:hidden;
+}
+.mono{font-family:"JetBrains Mono","SF Mono",Consolas,monospace}
+
+/* ===== LAYOUT ===== */
+#app{display:grid; grid-template-rows:48px 1fr; height:100vh}
+#topbar{
+  display:flex; align-items:center; gap:12px; padding:0 14px;
+  background:var(--bg-1); border-bottom:1px solid var(--stroke);
+}
+#main{display:grid; grid-template-columns:264px 1fr 300px; min-height:0}
+.panel{background:var(--bg-1); overflow-y:auto; min-height:0}
+.panel::-webkit-scrollbar{width:8px}
+.panel::-webkit-scrollbar-thumb{background:var(--bg-3); border-radius:4px}
+#left{border-right:1px solid var(--stroke)}
+#right{border-left:1px solid var(--stroke); display:flex; flex-direction:column}
+
+/* ===== TOP BAR ===== */
+.logo{display:flex; align-items:center; gap:8px; font-weight:700; letter-spacing:-.02em; font-size:15px}
+.logo-dot{width:14px; height:14px; border-radius:50%;
+  background:radial-gradient(circle at 35% 30%, var(--accent), #5a7a00 70%, #1a2400);
+  box-shadow:0 0 10px rgba(200,255,0,.5)}
+#projname{color:var(--text-2); font-size:12px}
+.spacer{flex:1}
+.btn{
+  background:var(--bg-2); color:var(--text-1); border:1px solid var(--stroke);
+  border-radius:6px; padding:6px 12px; font-size:12px; font-weight:500;
+  cursor:pointer; transition:background .12s ease-out; font-family:inherit;
+  display:inline-flex; align-items:center; gap:6px;
+}
+.btn:hover{background:var(--bg-3)}
+.btn:focus-visible{outline:2px solid rgba(200,255,0,.4); outline-offset:1px}
+.btn.primary{background:var(--accent); color:#0A0A0B; border-color:var(--accent); font-weight:600}
+.btn.primary:hover{background:var(--accent-dim)}
+.btn.ghost{background:transparent; border-color:transparent; color:var(--text-2)}
+.btn.ghost:hover{color:var(--text-1); background:var(--bg-2)}
+.btn:disabled{opacity:.45; cursor:default}
+
+/* ===== LEFT: EFFECTS & PRESETS ===== */
+.section-label{
+  padding:14px 14px 8px; font-size:10px; font-weight:600; letter-spacing:.12em;
+  text-transform:uppercase; color:var(--text-3);
+}
+.cat{padding:0 8px}
+.cat-name{padding:8px 6px 4px; font-size:11px; color:var(--text-2); font-weight:600}
+.fx-item{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:7px 10px; border-radius:6px; cursor:pointer; color:var(--text-1);
+  transition:background .12s ease-out;
+}
+.fx-item:hover{background:var(--bg-2)}
+.fx-item .add{color:var(--text-3); font-size:15px; line-height:1}
+.fx-item:hover .add{color:var(--accent)}
+.preset-item{
+  margin:0 8px 6px; padding:9px 11px; border:1px solid var(--stroke);
+  border-radius:8px; cursor:pointer; transition:border-color .12s ease-out, background .12s;
+}
+.preset-item:hover{border-color:var(--accent-dim); background:var(--bg-2)}
+.preset-item .p-name{font-weight:600; font-size:12px}
+.preset-item .p-chips{margin-top:3px; color:var(--text-3); font-size:10.5px}
+
+/* ===== CANVAS AREA ===== */
+#stage{position:relative; display:flex; flex-direction:column; min-width:0; background:
+  radial-gradient(ellipse at 50% 40%, #131316 0%, var(--bg-0) 70%)}
+#canvas-wrap{flex:1; display:flex; align-items:center; justify-content:center; min-height:0; padding:20px; position:relative}
+#gl{max-width:100%; max-height:100%; border-radius:8px; box-shadow:0 8px 40px rgba(0,0,0,.55); background:#000;
+  outline:1px solid var(--stroke)}
+#dropzone{
+  position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+  background:rgba(10,10,11,.85); z-index:30; border:2px dashed var(--accent); border-radius:8px;
+  color:var(--accent); font-weight:600; font-size:15px; pointer-events:none;
+}
+#stage.dragging #dropzone{display:flex}
+#transport{
+  display:flex; align-items:center; gap:10px; padding:10px 16px;
+  border-top:1px solid var(--stroke); background:var(--bg-1);
+}
+#timecode{color:var(--text-2); font-size:11px; min-width:72px}
+#hint{color:var(--text-3); font-size:11px}
+
+/* ===== RIGHT: STACK & PARAMS ===== */
+#stack-list{padding:4px 8px 8px}
+.stack-row{
+  display:flex; align-items:center; gap:7px; padding:7px 8px; margin-bottom:4px;
+  background:var(--bg-2); border:1px solid var(--stroke); border-radius:8px; cursor:pointer;
+}
+.stack-row.selected{border-color:var(--accent); box-shadow:0 0 0 1px rgba(200,255,0,.18)}
+.stack-row .eye, .stack-row .mv, .stack-row .rm{
+  background:none; border:none; color:var(--text-3); cursor:pointer; font-size:13px;
+  padding:2px 3px; border-radius:4px; font-family:inherit; line-height:1;
+}
+.stack-row .eye:hover,.stack-row .mv:hover{color:var(--text-1)}
+.stack-row .rm:hover{color:var(--danger)}
+.stack-row .name{flex:1; font-weight:500; font-size:12px}
+.stack-row.off .name{color:var(--text-3); text-decoration:line-through}
+.empty-stack{padding:18px 16px; color:var(--text-3); font-size:12px; line-height:1.6}
+
+#params{border-top:1px solid var(--stroke); flex:1}
+.param-row{padding:10px 14px 2px}
+.param-head{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:5px}
+.param-head label{color:var(--text-2); font-size:11.5px}
+.param-head .val{color:var(--text-1); font-size:11px}
+input[type=range]{
+  -webkit-appearance:none; width:100%; height:18px; background:transparent; cursor:pointer;
+}
+input[type=range]::-webkit-slider-runnable-track{height:3px; background:var(--bg-3); border-radius:2px}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none; width:13px; height:13px; border-radius:50%;
+  background:var(--accent); margin-top:-5px; box-shadow:0 0 0 3px rgba(200,255,0,.12);
+}
+input[type=range]::-moz-range-track{height:3px; background:var(--bg-3); border-radius:2px}
+input[type=range]::-moz-range-thumb{width:13px; height:13px; border:none; border-radius:50%; background:var(--accent)}
+.param-actions{display:flex; gap:8px; padding:12px 14px}
+
+/* ===== TOASTS / RECORDING ===== */
+#toast{
+  position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(8px);
+  background:var(--bg-2); border:1px solid var(--stroke); border-radius:8px;
+  padding:10px 16px; font-size:12.5px; opacity:0; pointer-events:none;
+  transition:opacity .2s ease-in-out, transform .2s; z-index:99; box-shadow:0 6px 24px rgba(0,0,0,.5);
+}
+#toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+.rec-dot{width:8px;height:8px;border-radius:50%;background:var(--danger);display:inline-block;
+  animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+@media (prefers-reduced-motion: reduce){ .rec-dot{animation:none} *{transition:none!important} }
+
+/* ===== RESPONSIVE ===== */
+#tabs{display:none}
+@media (max-width: 900px){
+  #main{grid-template-columns:1fr; grid-template-rows:1fr auto}
+  #stage{grid-row:1}
+  #left,#right{display:none; grid-row:2; max-height:42vh; border:none; border-top:1px solid var(--stroke)}
+  #left.active,#right.active{display:block}
+  #right.active{display:flex}
+  #tabs{display:flex; gap:6px}
+  #hint{display:none}
+  .btn .btxt{display:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div class="logo"><div class="logo-dot"></div>Lumen</div>
+    <span id="projname" class="mono">untitled-01</span>
+    <div class="spacer"></div>
+    <div id="tabs">
+      <button class="btn ghost" id="tab-fx">Effects</button>
+      <button class="btn ghost" id="tab-stack">Stack</button>
+    </div>
+    <button class="btn ghost" id="btn-upload">⬆ <span class="btxt">Upload</span></button>
+    <button class="btn" id="btn-compare" title="Hold to see original">◐ <span class="btxt">Original</span></button>
+    <button class="btn" id="btn-record">● <span class="btxt">Record 5s</span></button>
+    <button class="btn primary" id="btn-export">Export PNG</button>
+    <input type="file" id="file-input" accept="image/*,video/*" hidden>
+  </div>
+
+  <div id="main">
+    <!-- LEFT -->
+    <div class="panel" id="left">
+      <div class="section-label">Presets</div>
+      <div id="preset-list"></div>
+      <div class="section-label">Effects</div>
+      <div id="fx-browser"></div>
+      <div style="height:16px"></div>
+    </div>
+
+    <!-- STAGE -->
+    <div id="stage">
+      <div id="canvas-wrap">
+        <canvas id="gl"></canvas>
+        <div id="dropzone">Drop an image or video</div>
+      </div>
+      <div id="transport">
+        <button class="btn" id="btn-play">⏸</button>
+        <span id="timecode" class="mono">00:00.00</span>
+        <span id="hint">Drop any image or video onto the canvas · stack effects from the left · tune on the right</span>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="panel" id="right">
+      <div class="section-label" style="display:flex;justify-content:space-between;align-items:center;padding-right:10px">
+        <span>Effect stack</span><span id="stack-count" class="mono" style="letter-spacing:0"></span>
+      </div>
+      <div id="stack-list"></div>
+      <div id="params">
+        <div class="section-label" id="params-title">Parameters</div>
+        <div id="params-body"><div class="empty-stack">Select an effect in the stack to edit its parameters.</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   LUMEN STUDIO — real-time WebGL2 effect engine
+   Architecture: source texture → ordered effect passes (ping-pong FBOs)
+   → present. Every effect is a fragment shader + a parameter schema
+   that auto-generates its UI. Same pattern as the production plan.
+===================================================================== */
+
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl2', {preserveDrawingBuffer:true, antialias:false});
+if(!gl){ document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;color:#eee">WebGL2 is required. Please use a recent Chrome, Edge, Firefox or Safari.</div>'; throw new Error('no webgl2'); }
+
+/* ---------- GL helpers ---------- */
+const VERT = `#version 300 es
+precision highp float;
+out vec2 v_uv;
+void main(){
+  vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2);
+  v_uv = p; gl_Position = vec4(p*2.0-1.0, 0.0, 1.0);
+}`;
+const HEADER = `#version 300 es
+precision highp float;
+in vec2 v_uv; out vec4 fragColor;
+uniform sampler2D u_tex; uniform vec2 u_res; uniform float u_time;
+float luma(vec3 c){ return dot(c, vec3(0.299,0.587,0.114)); }
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+float noise(vec2 p){
+  vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+             mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y);
+}
+float fbm(vec2 p){ float v=0.0,a=0.5; for(int i=0;i<4;i++){ v+=a*noise(p); p*=2.07; a*=0.5; } return v; }
+`;
+function compile(type, src){
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)){ console.error(gl.getShaderInfoLog(s), src); throw new Error('shader compile failed'); }
+  return s;
+}
+const vertShader = compile(gl.VERTEX_SHADER, VERT);
+function makeProgram(fragBody){
+  const p = gl.createProgram();
+  gl.attachShader(p, vertShader);
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, HEADER + fragBody));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+function makeTex(w,h){
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  return t;
+}
+
+/* ---------- Effect registry: shader + param schema drives the UI ---------- */
+const EFFECTS = {
+ascii: { name:'ASCII Art', cat:'ASCII & Typography',
+  params:{ cells:{label:'Density', min:20, max:200, def:90, step:1},
+           keepColor:{label:'Keep color', min:0, max:1, def:1, step:1},
+           glow:{label:'Terminal glow', min:0, max:1, def:0, step:0.01} },
+  frag:`uniform float p_cells, p_keepColor, p_glow; uniform sampler2D u_atlas;
+  void main(){
+    float aspect = u_res.x/u_res.y;
+    vec2 grid = vec2(p_cells, floor(p_cells/aspect));
+    vec2 cell = floor(v_uv*grid)/grid + 0.5/grid;
+    vec3 src = texture(u_tex, cell).rgb;
+    float l = clamp(luma(src), 0.0, 0.999);
+    float idx = floor(l*10.0);
+    vec2 local = fract(v_uv*grid);
+    vec2 auv = vec2((idx+local.x)/10.0, local.y);
+    float g = texture(u_atlas, auv).r;
+    vec3 termCol = mix(src, vec3(0.45,1.0,0.25)*max(l,0.25), p_glow);
+    vec3 col = mix(vec3(g), termCol*g/max(l,0.05)*l, p_keepColor);
+    fragColor = vec4(mix(vec3(g)* (p_glow>0.5? vec3(0.45,1.0,0.25):vec3(1.0)), col, p_keepColor), 1.0);
+  }`},
+dither: { name:'Bayer Dither', cat:'Dithering',
+  params:{ levels:{label:'Levels', min:2, max:8, def:2, step:1},
+           scale:{label:'Pixel size', min:1, max:8, def:2, step:1},
+           mono:{label:'Monochrome', min:0, max:1, def:1, step:1} },
+  frag:`uniform float p_levels, p_scale, p_mono;
+  const float B[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+  void main(){
+    vec2 px = floor(v_uv*u_res/p_scale);
+    vec2 uv = (px*p_scale + p_scale*0.5)/u_res;
+    vec3 c = texture(u_tex, uv).rgb;
+    if(p_mono>0.5) c = vec3(luma(c));
+    int bi = int(mod(px.x,4.0)) + int(mod(px.y,4.0))*4;
+    float t = (B[bi]+0.5)/16.0 - 0.5;
+    c += t/(p_levels-1.0);
+    c = floor(c*(p_levels-1.0)+0.5)/(p_levels-1.0);
+    fragColor = vec4(clamp(c,0.0,1.0), 1.0);
+  }`},
+halftone: { name:'Dot Halftone', cat:'Halftone',
+  params:{ scale:{label:'Dot size', min:40, max:240, def:110, step:1},
+           angle:{label:'Angle', min:0, max:90, def:25, step:1},
+           ink:{label:'Ink', min:0, max:1, def:1, step:0.01} },
+  frag:`uniform float p_scale, p_angle, p_ink;
+  void main(){
+    float a = radians(p_angle); mat2 R = mat2(cos(a),-sin(a),sin(a),cos(a));
+    vec2 p = R * (v_uv - 0.5) * vec2(u_res.x/u_res.y, 1.0) * p_scale;
+    vec2 cellId = floor(p); vec2 g = fract(p)-0.5;
+    vec2 cuv = (inverse(R)*((cellId+0.5)/p_scale/vec2(u_res.x/u_res.y,1.0)))+0.5;
+    vec3 src = texture(u_tex, clamp(cuv,0.0,1.0)).rgb;
+    float l = luma(src);
+    float r = sqrt(1.0-l)*0.68;
+    float d = smoothstep(r, r-0.09, length(g));
+    vec3 paper = vec3(0.96,0.95,0.92), dot3 = mix(vec3(0.06), src*0.4, 1.0-p_ink);
+    fragColor = vec4(mix(paper, dot3, d), 1.0);
+  }`},
+pixelate: { name:'Pixelate', cat:'Pixel',
+  params:{ size:{label:'Block size', min:2, max:64, def:12, step:1} },
+  frag:`uniform float p_size;
+  void main(){
+    vec2 uv = (floor(v_uv*u_res/p_size)*p_size + p_size*0.5)/u_res;
+    fragColor = vec4(texture(u_tex, uv).rgb, 1.0);
+  }`},
+melt: { name:'Pixel Melt', cat:'Pixel',
+  params:{ amount:{label:'Drip', min:0, max:0.6, def:0.18, step:0.005},
+           streaks:{label:'Streaks', min:10, max:300, def:120, step:1} },
+  frag:`uniform float p_amount, p_streaks;
+  void main(){
+    float col = floor(v_uv.x*p_streaks);
+    float h = hash(vec2(col, 7.0));
+    float drip = p_amount * h * h * smoothstep(0.0,1.0,v_uv.y);
+    vec2 uv = vec2(v_uv.x, clamp(v_uv.y - drip, 0.0, 1.0));
+    fragColor = vec4(texture(u_tex, uv).rgb, 1.0);
+  }`},
+vhs: { name:'VHS', cat:'Retro',
+  params:{ tracking:{label:'Tracking', min:0, max:1, def:0.35, step:0.01},
+           bleed:{label:'Color bleed', min:0, max:1, def:0.5, step:0.01},
+           noiseAmt:{label:'Noise', min:0, max:1, def:0.35, step:0.01} },
+  frag:`uniform float p_tracking, p_bleed, p_noiseAmt;
+  void main(){
+    vec2 uv = v_uv;
+    float band = smoothstep(0.0,0.92,sin(uv.y*9.0 + u_time*2.4))*step(0.985, noise(vec2(u_time*3.0, uv.y*4.0)));
+    uv.x += band * 0.06 * p_tracking;
+    uv.x += (noise(vec2(uv.y*120.0, u_time*9.0))-0.5)*0.004*p_tracking;
+    float off = 0.0035*p_bleed + band*0.01;
+    vec3 c;
+    c.r = texture(u_tex, uv+vec2(off,0)).r;
+    c.g = texture(u_tex, uv).g;
+    c.b = texture(u_tex, uv-vec2(off,0)).b;
+    c = mix(c, c.brg*0.9+c*0.2, 0.12*p_bleed);
+    float n = (hash(uv*u_res + fract(u_time)*373.0)-0.5)*0.22*p_noiseAmt;
+    float scan = 0.94 + 0.06*sin(uv.y*u_res.y*3.14159);
+    c = c*scan + n;
+    c += band*0.25;
+    fragColor = vec4(c, 1.0);
+  }`},
+crt: { name:'CRT Monitor', cat:'Retro',
+  params:{ curve:{label:'Curvature', min:0, max:0.35, def:0.12, step:0.005},
+           scan:{label:'Scanlines', min:0, max:1, def:0.55, step:0.01},
+           vig:{label:'Vignette', min:0, max:1, def:0.6, step:0.01} },
+  frag:`uniform float p_curve, p_scan, p_vig;
+  void main(){
+    vec2 uv = v_uv*2.0-1.0;
+    uv *= 1.0 + p_curve*dot(uv,uv);
+    uv = uv*0.5+0.5;
+    if(any(lessThan(uv,vec2(0.0))) || any(greaterThan(uv,vec2(1.0)))){ fragColor=vec4(0,0,0,1); return; }
+    vec3 c = texture(u_tex, uv).rgb;
+    float s = 0.5+0.5*sin(uv.y*u_res.y*3.14159);
+    c *= mix(1.0, 0.55+0.45*s, p_scan);
+    float m = mod(floor(uv.x*u_res.x), 3.0);
+    c *= mix(vec3(1.0), m<1.0?vec3(1.15,0.9,0.9):(m<2.0?vec3(0.9,1.15,0.9):vec3(0.9,0.9,1.15)), p_scan*0.5);
+    vec2 d = uv-0.5;
+    c *= mix(1.0, smoothstep(0.85, 0.35, length(d)*1.2), p_vig);
+    fragColor = vec4(c, 1.0);
+  }`},
+grain: { name:'Film Grain', cat:'Retro',
+  params:{ amount:{label:'Amount', min:0, max:1, def:0.3, step:0.01},
+           size:{label:'Grain size', min:1, max:4, def:1.5, step:0.1} },
+  frag:`uniform float p_amount, p_size;
+  void main(){
+    vec3 c = texture(u_tex, v_uv).rgb;
+    float g = hash(floor(v_uv*u_res/p_size) + fract(u_time*60.0)) - 0.5;
+    c += g * p_amount * 0.35 * (0.4 + 0.6*(1.0-luma(c)));
+    fragColor = vec4(c, 1.0);
+  }`},
+chrome: { name:'Liquid Chrome', cat:'Liquid',
+  params:{ flow:{label:'Flow speed', min:0, max:2, def:0.5, step:0.01},
+           warp:{label:'Warp', min:0, max:0.25, def:0.08, step:0.002},
+           metal:{label:'Metallic', min:0, max:1, def:0.8, step:0.01} },
+  frag:`uniform float p_flow, p_warp, p_metal;
+  void main(){
+    float t = u_time * p_flow;
+    vec2 q = v_uv*3.0;
+    float n1 = fbm(q + vec2(t*0.7, t*0.4));
+    float n2 = fbm(q + vec2(-t*0.5, t*0.6) + 5.2);
+    vec2 uv = v_uv + (vec2(n1,n2)-0.5)*p_warp;
+    vec3 src = texture(u_tex, clamp(uv,0.0,1.0)).rgb;
+    float l = luma(src);
+    float band = l*7.0 + n1*4.0;
+    float spec = pow(abs(sin(band)), 8.0);
+    vec3 chrome = mix(vec3(0.04,0.05,0.07), vec3(0.85,0.9,1.0), smoothstep(0.2,0.9,l));
+    chrome += spec * vec3(1.0,1.0,0.95);
+    chrome += pow(abs(sin(band*0.5+1.7)),16.0)*vec3(0.5,0.7,1.0)*0.6;
+    fragColor = vec4(mix(src, chrome, p_metal), 1.0);
+  }`},
+ripple: { name:'Ripple', cat:'Distortion',
+  params:{ freq:{label:'Frequency', min:1, max:60, def:18, step:0.5},
+           amp:{label:'Amplitude', min:0, max:0.08, def:0.015, step:0.001},
+           speed:{label:'Speed', min:0, max:4, def:1.2, step:0.05} },
+  frag:`uniform float p_freq, p_amp, p_speed;
+  void main(){
+    vec2 d = v_uv-0.5;
+    float r = length(d);
+    vec2 uv = v_uv + normalize(d+1e-6) * sin(r*p_freq*6.2831 - u_time*p_speed*3.0) * p_amp * smoothstep(0.0,0.15,r);
+    fragColor = vec4(texture(u_tex, clamp(uv,0.0,1.0)).rgb, 1.0);
+  }`},
+rgbsplit: { name:'RGB Split', cat:'Glitch',
+  params:{ amount:{label:'Amount', min:0, max:0.05, def:0.008, step:0.0005},
+           angle:{label:'Angle', min:0, max:360, def:0, step:1},
+           jitter:{label:'Jitter', min:0, max:1, def:0.2, step:0.01} },
+  frag:`uniform float p_amount, p_angle, p_jitter;
+  void main(){
+    float a = radians(p_angle);
+    float amt = p_amount * (1.0 + p_jitter*2.0*(hash(vec2(floor(u_time*14.0),1.0))-0.5));
+    vec2 off = vec2(cos(a),sin(a)) * amt;
+    vec3 c;
+    c.r = texture(u_tex, v_uv+off).r;
+    c.g = texture(u_tex, v_uv).g;
+    c.b = texture(u_tex, v_uv-off).b;
+    fragColor = vec4(c, 1.0);
+  }`},
+corrupt: { name:'Digital Corruption', cat:'Glitch',
+  params:{ intensity:{label:'Intensity', min:0, max:1, def:0.3, step:0.01},
+           blocks:{label:'Blocks', min:4, max:64, def:18, step:1},
+           rate:{label:'Rate', min:0, max:4, def:1.5, step:0.05} },
+  frag:`uniform float p_intensity, p_blocks, p_rate;
+  void main(){
+    float seed = floor(u_time*p_rate*4.0);
+    float row = floor(v_uv.y*p_blocks);
+    float h = hash(vec2(row, seed));
+    vec2 uv = v_uv;
+    if(h > 1.0-p_intensity*0.5){
+      uv.x = fract(uv.x + (hash(vec2(row,seed+9.0))-0.5)*0.4*p_intensity);
+      float ch = hash(vec2(row, seed+3.0));
+      vec3 c;
+      c.r = texture(u_tex, uv+vec2(0.02*p_intensity,0.0)).r;
+      c.g = texture(u_tex, uv).g;
+      c.b = texture(u_tex, fract(uv-vec2(0.02*p_intensity,0.0))).b;
+      if(ch>0.7) c = c.gbr;
+      fragColor = vec4(c,1.0); return;
+    }
+    fragColor = vec4(texture(u_tex, uv).rgb, 1.0);
+  }`},
+bloom: { name:'Bloom', cat:'Light',
+  params:{ threshold:{label:'Threshold', min:0, max:1, def:0.55, step:0.01},
+           radius:{label:'Radius', min:1, max:12, def:5, step:0.5},
+           intensity:{label:'Intensity', min:0, max:2.5, def:1.0, step:0.05} },
+  frag:`uniform float p_threshold, p_radius, p_intensity;
+  void main(){
+    vec3 base = texture(u_tex, v_uv).rgb;
+    vec3 acc = vec3(0.0); float wsum = 0.0;
+    for(int x=-3;x<=3;x++) for(int y=-3;y<=3;y++){
+      vec2 o = vec2(float(x),float(y)) * p_radius / u_res;
+      vec3 s = texture(u_tex, v_uv+o).rgb;
+      float w = exp(-float(x*x+y*y)*0.18);
+      acc += max(s - p_threshold, 0.0) * w; wsum += w;
+    }
+    fragColor = vec4(base + acc/wsum * p_intensity * 2.2, 1.0);
+  }`},
+coloradj: { name:'Color Adjust', cat:'Color',
+  params:{ hue:{label:'Hue shift', min:-180, max:180, def:0, step:1},
+           sat:{label:'Saturation', min:0, max:2, def:1, step:0.01},
+           contrast:{label:'Contrast', min:0.3, max:2, def:1, step:0.01},
+           bright:{label:'Brightness', min:-0.4, max:0.4, def:0, step:0.01} },
+  frag:`uniform float p_hue, p_sat, p_contrast, p_bright;
+  vec3 hueShift(vec3 c, float a){
+    const vec3 k = vec3(0.57735);
+    float cs = cos(a), sn = sin(a);
+    return c*cs + cross(k,c)*sn + k*dot(k,c)*(1.0-cs);
+  }
+  void main(){
+    vec3 c = texture(u_tex, v_uv).rgb;
+    c = hueShift(c, radians(p_hue));
+    c = mix(vec3(luma(c)), c, p_sat);
+    c = (c-0.5)*p_contrast + 0.5 + p_bright;
+    fragColor = vec4(clamp(c,0.0,1.0), 1.0);
+  }`}
+};
+
+const PRESETS = [
+ {name:'Cyberpunk ASCII', chips:'ASCII · RGB Split · Bloom', stack:[
+   {id:'ascii', params:{cells:120, keepColor:1, glow:0.6}},
+   {id:'rgbsplit', params:{amount:0.004, angle:0, jitter:0.4}},
+   {id:'bloom', params:{threshold:0.45, radius:6, intensity:1.2}}]},
+ {name:'Dreamcore VHS', chips:'VHS · Grain · Color', stack:[
+   {id:'coloradj', params:{hue:18, sat:1.25, contrast:0.92, bright:0.05}},
+   {id:'vhs', params:{tracking:0.5, bleed:0.7, noiseAmt:0.45}},
+   {id:'grain', params:{amount:0.35, size:1.5}}]},
+ {name:'Liquid Metal', chips:'Chrome · Bloom', stack:[
+   {id:'chrome', params:{flow:0.6, warp:0.1, metal:0.9}},
+   {id:'bloom', params:{threshold:0.6, radius:7, intensity:1.1}}]},
+ {name:'Hacker Terminal', chips:'ASCII · CRT', stack:[
+   {id:'ascii', params:{cells:140, keepColor:0, glow:1}},
+   {id:'crt', params:{curve:0.14, scan:0.7, vig:0.7}}]},
+ {name:'Retro Print', chips:'Halftone · Grain', stack:[
+   {id:'halftone', params:{scale:130, angle:25, ink:1}},
+   {id:'grain', params:{amount:0.18, size:2}}]},
+ {name:'Signal Loss', chips:'Corruption · Split · CRT', stack:[
+   {id:'corrupt', params:{intensity:0.45, blocks:24, rate:1.8}},
+   {id:'rgbsplit', params:{amount:0.01, angle:0, jitter:0.6}},
+   {id:'crt', params:{curve:0.08, scan:0.5, vig:0.5}}]},
+ {name:'Gameboy Dither', chips:'Pixelate · Dither · Color', stack:[
+   {id:'pixelate', params:{size:6}},
+   {id:'dither', params:{levels:3, scale:4, mono:1}},
+   {id:'coloradj', params:{hue:65, sat:0.0, contrast:1.1, bright:0.0}}]},
+];
+
+/* ---------- glyph atlas for ASCII (10 glyphs by density) ---------- */
+function buildAtlas(){
+  const chars = ' .:-=+*#%@', cell = 48;
+  const c = document.createElement('canvas'); c.width = cell*10; c.height = cell;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0,0,c.width,c.height);
+  x.fillStyle = '#fff'; x.font = `bold ${cell*0.85}px "JetBrains Mono", monospace`;
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  for(let i=0;i<10;i++) x.fillText(chars[i], i*cell+cell/2, cell/2+2);
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+const atlasTex = buildAtlas();
+
+/* ---------- programs (lazy) ---------- */
+const programs = {};
+function getProgram(id){
+  if(!programs[id]) programs[id] = makeProgram(EFFECTS[id].frag);
+  return programs[id];
+}
+const presentProg = makeProgram(`void main(){ fragColor = vec4(texture(u_tex, v_uv).rgb, 1.0); }`);
+
+/* ---------- source media ---------- */
+let srcTex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, srcTex);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+let media = { kind:'demo', el:null, w:960, h:600 };
+let fbos = null;
+
+function resizeTargets(w,h){
+  const MAX = 1600;
+  const s = Math.min(1, MAX/Math.max(w,h));
+  const W = Math.max(2, Math.round(w*s)), H = Math.max(2, Math.round(h*s));
+  canvas.width = W; canvas.height = H;
+  if(fbos){ fbos.forEach(f=>{gl.deleteFramebuffer(f.fb); gl.deleteTexture(f.tex);}); }
+  fbos = [0,1].map(()=>{
+    const tex = makeTex(W,H);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return {fb, tex};
+  });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+/* procedural demo image so the studio is alive before any upload */
+function makeDemo(){
+  const w=960, h=600;
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  const x = c.getContext('2d');
+  const bg = x.createLinearGradient(0,0,w,h);
+  bg.addColorStop(0,'#101018'); bg.addColorStop(0.55,'#1c1430'); bg.addColorStop(1,'#06141a');
+  x.fillStyle = bg; x.fillRect(0,0,w,h);
+  const orb = x.createRadialGradient(w*0.62,h*0.42,20, w*0.62,h*0.42,300);
+  orb.addColorStop(0,'#ffffff'); orb.addColorStop(0.18,'#C8FF00');
+  orb.addColorStop(0.45,'#13a3c4'); orb.addColorStop(0.8,'rgba(20,30,80,0.25)');
+  orb.addColorStop(1,'rgba(0,0,0,0)');
+  x.fillStyle = orb; x.beginPath(); x.arc(w*0.62,h*0.42,300,0,7); x.fill();
+  x.strokeStyle = 'rgba(255,255,255,0.55)'; x.lineWidth = 3;
+  x.beginPath(); x.ellipse(w*0.62,h*0.42,250,86,-0.45,0,7); x.stroke();
+  x.strokeStyle = 'rgba(200,255,0,0.35)'; x.lineWidth = 1.5;
+  x.beginPath(); x.ellipse(w*0.62,h*0.42,290,104,-0.45,0,7); x.stroke();
+  x.fillStyle = '#F4F4F5';
+  x.font = '800 110px Inter, sans-serif';
+  x.fillText('LUMEN', 70, h-110);
+  x.font = '500 26px Inter, sans-serif'; x.fillStyle = 'rgba(244,244,245,0.7)';
+  x.fillText('drop your own media to begin', 74, h-62);
+  for(let i=0;i<90;i++){
+    x.fillStyle = `rgba(255,255,255,${Math.random()*0.7})`;
+    x.fillRect(Math.random()*w, Math.random()*h*0.7, 1.6, 1.6);
+  }
+  return c;
+}
+function setSource(el, w, h, kind){
+  media = {kind, el, w, h};
+  resizeTargets(w, h);
+  if(kind !== 'video') uploadSourceFrame();
+  fitCanvas();
+}
+function uploadSourceFrame(){
+  gl.bindTexture(gl.TEXTURE_2D, srcTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  try{ gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, media.el); }
+  catch(e){ /* frame not ready yet */ }
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+}
+
+/* ---------- state ---------- */
+let stack = [];            // [{uid, id, params:{}, on:true}]
+let selectedUid = null;
+let uidCounter = 0;
+let playing = true, time = 0, lastT = performance.now();
+let compare = false;
+
+/* ---------- render loop ---------- */
+function drawPass(prog, inputTex, targetFb, fx){
+  gl.useProgram(prog);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, targetFb);
+  gl.viewport(0,0,canvas.width, canvas.height);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, inputTex);
+  gl.uniform1i(gl.getUniformLocation(prog,'u_tex'), 0);
+  gl.uniform2f(gl.getUniformLocation(prog,'u_res'), canvas.width, canvas.height);
+  gl.uniform1f(gl.getUniformLocation(prog,'u_time'), time);
+  if(fx){
+    for(const [k,v] of Object.entries(fx.params)){
+      const loc = gl.getUniformLocation(prog, 'p_'+k);
+      if(loc) gl.uniform1f(loc, v);
+    }
+    if(fx.id==='ascii'){
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      gl.uniform1i(gl.getUniformLocation(prog,'u_atlas'), 1);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+  }
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function frame(now){
+  const dt = Math.min(0.1, (now-lastT)/1000); lastT = now;
+  if(playing) time += dt;
+  if(media.kind==='video' && media.el.readyState >= 2) uploadSourceFrame();
+
+  const active = compare ? [] : stack.filter(f=>f.on);
+  let input = srcTex, ping = 0;
+  for(let i=0;i<active.length;i++){
+    drawPass(getProgram(active[i].id), input, fbos[ping].fb, active[i]);
+    input = fbos[ping].tex; ping ^= 1;
+  }
+  drawPass(presentProg, input, null, null);
+
+  const t = time;
+  document.getElementById('timecode').textContent =
+    String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+String(Math.floor((t%1)*100)).padStart(2,'0');
+  requestAnimationFrame(frame);
+}
+
+/* ---------- UI: effect browser ---------- */
+const fxBrowser = document.getElementById('fx-browser');
+function buildBrowser(){
+  const cats = {};
+  for(const [id,fx] of Object.entries(EFFECTS)){ (cats[fx.cat] ||= []).push(id); }
+  for(const [cat, ids] of Object.entries(cats)){
+    const div = document.createElement('div'); div.className = 'cat';
+    div.innerHTML = `<div class="cat-name">${cat}</div>`;
+    ids.forEach(id=>{
+      const item = document.createElement('div'); item.className = 'fx-item';
+      item.innerHTML = `<span>${EFFECTS[id].name}</span><span class="add">+</span>`;
+      item.onclick = ()=> addEffect(id);
+      div.appendChild(item);
+    });
+    fxBrowser.appendChild(div);
+  }
+}
+function defaults(id){
+  const p = {};
+  for(const [k,s] of Object.entries(EFFECTS[id].params)) p[k] = s.def;
+  return p;
+}
+function addEffect(id, params){
+  const fx = {uid:++uidCounter, id, on:true, params: Object.assign(defaults(id), params||{})};
+  stack.push(fx);
+  selectedUid = fx.uid;
+  renderStack(); renderParams();
+  toast(`Added ${EFFECTS[id].name}`);
+}
+
+/* ---------- UI: presets ---------- */
+const presetList = document.getElementById('preset-list');
+PRESETS.forEach(p=>{
+  const el = document.createElement('div'); el.className = 'preset-item';
+  el.innerHTML = `<div class="p-name">${p.name}</div><div class="p-chips">${p.chips}</div>`;
+  el.onclick = ()=>{
+    stack = p.stack.map(s=>({uid:++uidCounter, id:s.id, on:true, params:Object.assign(defaults(s.id), s.params)}));
+    selectedUid = stack.length ? stack[stack.length-1].uid : null;
+    renderStack(); renderParams();
+    toast(`Applied preset: ${p.name}`);
+  };
+  presetList.appendChild(el);
+});
+
+/* ---------- UI: stack ---------- */
+const stackList = document.getElementById('stack-list');
+function renderStack(){
+  document.getElementById('stack-count').textContent = stack.length ? stack.length + (stack.length===1?' effect':' effects') : '';
+  stackList.innerHTML = '';
+  if(!stack.length){
+    stackList.innerHTML = `<div class="empty-stack">No effects yet.<br>Pick a preset or add effects from the left — they render top-to-bottom in this list.</div>`;
+    return;
+  }
+  // show last-applied at top, like layers
+  [...stack].reverse().forEach(fx=>{
+    const row = document.createElement('div');
+    row.className = 'stack-row' + (fx.uid===selectedUid?' selected':'') + (fx.on?'':' off');
+    row.innerHTML = `
+      <button class="eye" title="Toggle visibility">${fx.on?'👁':'–'}</button>
+      <span class="name">${EFFECTS[fx.id].name}</span>
+      <button class="mv" title="Move up">↑</button>
+      <button class="mv" title="Move down">↓</button>
+      <button class="rm" title="Remove">✕</button>`;
+    row.onclick = ()=>{ selectedUid = fx.uid; renderStack(); renderParams(); };
+    const [eye, , up, down, rm] = row.children;
+    eye.onclick = e=>{ e.stopPropagation(); fx.on = !fx.on; renderStack(); };
+    up.onclick = e=>{ e.stopPropagation(); move(fx, +1); };   // up in list = later in chain
+    down.onclick = e=>{ e.stopPropagation(); move(fx, -1); };
+    rm.onclick = e=>{ e.stopPropagation(); stack = stack.filter(s=>s!==fx); if(selectedUid===fx.uid) selectedUid = stack.length?stack[stack.length-1].uid:null; renderStack(); renderParams(); };
+    stackList.appendChild(row);
+  });
+}
+function move(fx, dir){
+  const i = stack.indexOf(fx), j = i + dir;
+  if(j<0 || j>=stack.length) return;
+  [stack[i], stack[j]] = [stack[j], stack[i]];
+  renderStack();
+}
+
+/* ---------- UI: params ---------- */
+const paramsBody = document.getElementById('params-body');
+const paramsTitle = document.getElementById('params-title');
+function renderParams(){
+  const fx = stack.find(s=>s.uid===selectedUid);
+  if(!fx){
+    paramsTitle.textContent = 'Parameters';
+    paramsBody.innerHTML = `<div class="empty-stack">Select an effect in the stack to edit its parameters.</div>`;
+    return;
+  }
+  paramsTitle.textContent = EFFECTS[fx.id].name;
+  paramsBody.innerHTML = '';
+  for(const [k, s] of Object.entries(EFFECTS[fx.id].params)){
+    const row = document.createElement('div'); row.className = 'param-row';
+    const isToggle = s.min===0 && s.max===1 && s.step===1;
+    row.innerHTML = `
+      <div class="param-head"><label>${s.label}</label><span class="val mono"></span></div>
+      <input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${fx.params[k]}" aria-label="${s.label}">`;
+    const val = row.querySelector('.val'), input = row.querySelector('input');
+    const fmt = v => isToggle ? (v>0.5?'on':'off') : (+v).toFixed(s.step<1 ? (s.step<0.01?4:2) : 0);
+    val.textContent = fmt(fx.params[k]);
+    input.oninput = ()=>{ fx.params[k] = parseFloat(input.value); val.textContent = fmt(input.value); };
+    paramsBody.appendChild(row);
+  }
+  const actions = document.createElement('div'); actions.className = 'param-actions';
+  const rnd = document.createElement('button'); rnd.className='btn'; rnd.textContent='🎲 Randomize';
+  rnd.onclick = ()=>{
+    for(const [k,s] of Object.entries(EFFECTS[fx.id].params)){
+      const r = s.min + Math.random()*(s.max-s.min);
+      fx.params[k] = s.step>=1 ? Math.round(r) : Math.round(r/s.step)*s.step;
+    }
+    renderParams();
+  };
+  const rst = document.createElement('button'); rst.className='btn ghost'; rst.textContent='Reset';
+  rst.onclick = ()=>{ fx.params = defaults(fx.id); renderParams(); };
+  actions.append(rnd, rst);
+  paramsBody.appendChild(actions);
+}
+
+/* ---------- upload ---------- */
+const stage = document.getElementById('stage');
+const fileInput = document.getElementById('file-input');
+document.getElementById('btn-upload').onclick = ()=> fileInput.click();
+fileInput.onchange = ()=> { if(fileInput.files[0]) loadFile(fileInput.files[0]); fileInput.value=''; };
+['dragenter','dragover'].forEach(ev=> stage.addEventListener(ev, e=>{e.preventDefault(); stage.classList.add('dragging');}));
+['dragleave','drop'].forEach(ev=> stage.addEventListener(ev, e=>{e.preventDefault(); if(ev==='drop' || e.target===stage) stage.classList.remove('dragging');}));
+stage.addEventListener('drop', e=>{
+  stage.classList.remove('dragging');
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if(f) loadFile(f);
+});
+function loadFile(f){
+  const url = URL.createObjectURL(f);
+  if(f.type.startsWith('video')){
+    const v = document.createElement('video');
+    v.src = url; v.loop = true; v.muted = true; v.playsInline = true;
+    v.onloadeddata = ()=>{ setSource(v, v.videoWidth, v.videoHeight, 'video'); v.play(); toast('Video loaded — every effect runs on it in real time'); };
+    v.onerror = ()=> toast('Could not decode that video. Try MP4 or WebM.');
+  } else if(f.type.startsWith('image')){
+    const img = new Image();
+    img.onload = ()=>{ setSource(img, img.naturalWidth, img.naturalHeight, 'image'); toast('Image loaded'); };
+    img.onerror = ()=> toast('Could not read that image file.');
+    img.src = url;
+  } else {
+    toast('Unsupported file. Drop an image or a video.');
+  }
+}
+function fitCanvas(){ /* CSS max-width/height handles fit; nothing else needed */ }
+
+/* ---------- transport / compare ---------- */
+const btnPlay = document.getElementById('btn-play');
+btnPlay.onclick = ()=>{
+  playing = !playing;
+  btnPlay.textContent = playing ? '⏸' : '▶';
+  if(media.kind==='video') playing ? media.el.play() : media.el.pause();
+};
+const btnCompare = document.getElementById('btn-compare');
+const setCompare = v => { compare = v; btnCompare.classList.toggle('primary', v); };
+btnCompare.addEventListener('pointerdown', ()=>setCompare(true));
+window.addEventListener('pointerup', ()=>setCompare(false));
+window.addEventListener('keydown', e=>{ if(e.key==='\\') setCompare(true); if(e.key===' ' && e.target===document.body){ e.preventDefault(); btnPlay.click(); }});
+window.addEventListener('keyup', e=>{ if(e.key==='\\') setCompare(false); });
+
+/* ---------- export ---------- */
+document.getElementById('btn-export').onclick = ()=>{
+  requestAnimationFrame(()=>{
+    canvas.toBlob(b=>{
+      if(!b){ toast('Export failed'); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = 'lumen-export.png';
+      a.click();
+      toast('PNG exported ✓');
+    }, 'image/png');
+  });
+};
+const btnRecord = document.getElementById('btn-record');
+let recording = false;
+btnRecord.onclick = ()=>{
+  if(recording) return;
+  let rec;
+  try{
+    const stream = canvas.captureStream(30);
+    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+    rec = new MediaRecorder(stream, {mimeType:mime, videoBitsPerSecond: 8_000_000});
+  }catch(e){ toast('Recording not supported in this browser'); return; }
+  const chunks = [];
+  rec.ondataavailable = e=> chunks.push(e.data);
+  rec.onstop = ()=>{
+    recording = false;
+    btnRecord.innerHTML = '● <span class="btxt">Record 5s</span>';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(chunks, {type:'video/webm'}));
+    a.download = 'lumen-export.webm';
+    a.click();
+    toast('WebM exported ✓');
+  };
+  recording = true;
+  btnRecord.innerHTML = '<span class="rec-dot"></span> <span class="btxt">Recording…</span>';
+  rec.start();
+  let left = 5;
+  const tick = setInterval(()=>{
+    left--;
+    if(left<=0){ clearInterval(tick); rec.stop(); }
+    else btnRecord.innerHTML = `<span class="rec-dot"></span> <span class="btxt">${left}s…</span>`;
+  }, 1000);
+};
+
+/* ---------- mobile tabs ---------- */
+const left = document.getElementById('left'), right = document.getElementById('right');
+document.getElementById('tab-fx').onclick = ()=>{ right.classList.remove('active'); left.classList.toggle('active'); };
+document.getElementById('tab-stack').onclick = ()=>{ left.classList.remove('active'); right.classList.toggle('active'); };
+
+/* ---------- toast ---------- */
+let toastTimer;
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=> t.classList.remove('show'), 2200);
+}
+
+/* ---------- boot ---------- */
+buildBrowser();
+setSource(makeDemo(), 960, 600, 'demo');
+// start with a preset applied so the first frame already feels like magic
+stack = PRESETS[2].stack.map(s=>({uid:++uidCounter, id:s.id, on:true, params:Object.assign(defaults(s.id), s.params)}));
+selectedUid = stack[0].uid;
+renderStack(); renderParams();
+requestAnimationFrame(t=>{ lastT = t; frame(t); });
+</script>
+</body>
+</html>
